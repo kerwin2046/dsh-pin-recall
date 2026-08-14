@@ -2,6 +2,8 @@
 
 Pin assistant replies (or tool/text evidence) in a DeepSeek Harness session, then recall them into the model turn — with a Web card button.
 
+[中文文档](./README.zh-CN.md)
+
 ## Install
 
 ```sh
