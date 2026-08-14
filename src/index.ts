@@ -19,6 +19,7 @@ const USAGE = [
   'Usage:',
   '  /pin [last|tool|assistant]   pin the newest matching message (default: last)',
   '  /pin msg <messageId>         toggle pin for one assistant message (Web card)',
+  '  /pin status <messageId>      report whether that assistant message is pinned',
   '  /pin text <body>             pin free-form text',
   '  /pins                       list active pins',
   '  /recall [id] [quiet]         queue pin(s); wakes the agent unless quiet',
@@ -156,6 +157,63 @@ function nextPinId(pins: readonly Pin[]): string {
 }
 
 /**
+ * Find an existing pin that already covers this capture.
+ * Assistant cards key on `sourceMessageId`; tool/assistant log captures also
+ * key on `sourceSeq` so `/pin last` cannot stack duplicates of the same event.
+ * @param pins - folded active pins.
+ * @param capture - candidate capture.
+ * @returns the matching pin, if any.
+ */
+function findDuplicate(
+  pins: readonly Pin[],
+  capture: Pick<Capture, 'sourceKind' | 'sourceSeq' | 'sourceMessageId'>,
+): Pin | undefined {
+  if (capture.sourceMessageId !== undefined) {
+    const byMessage = pins.find(pin => pin.sourceMessageId === capture.sourceMessageId)
+    if (byMessage !== undefined) return byMessage
+  }
+  if (capture.sourceSeq !== undefined) {
+    return pins.find(pin => (
+      pin.sourceSeq === capture.sourceSeq
+      && pin.sourceKind === capture.sourceKind
+    ))
+  }
+  return undefined
+}
+
+/**
+ * Persist one pin and acknowledge it to the UI.
+ * @param session - owning session.
+ * @param capture - body and metadata to store.
+ * @returns success result for the command adapter.
+ */
+function commitPin(session: Session, capture: Omit<PinSetData, 'pinId'>): CommandResult {
+  const pins = foldPins(session)
+  const duplicate = findDuplicate(pins, capture)
+  if (duplicate !== undefined) {
+    return {
+      kind: 'success',
+      text: `Already pinned ${duplicate.pinId} (${duplicate.sourceKind}: ${duplicate.title})`,
+    }
+  }
+  const pinId = nextPinId(pins)
+  const body = clampBody(capture.body)
+  session.append('pin/set', {
+    pinId,
+    title: capture.title,
+    body,
+    sourceKind: capture.sourceKind,
+    sourceSeq: capture.sourceSeq,
+    sourceMessageId: capture.sourceMessageId,
+  })
+  const preview = body.length > 120 ? `${body.slice(0, 117)}…` : body
+  return {
+    kind: 'success',
+    text: `Pinned ${pinId} (${capture.sourceKind}: ${capture.title})\n${preview}`,
+  }
+}
+
+/**
  * Walk the log backwards for the newest capturable tool or assistant message.
  * @param session - session to scan.
  * @param target - which message kinds to accept.
@@ -226,30 +284,6 @@ function captureByMessageId(session: Session, messageId: string): Capture | unde
 }
 
 /**
- * Persist one pin and acknowledge it to the UI.
- * @param session - owning session.
- * @param capture - body and metadata to store.
- * @returns success result for the command adapter.
- */
-function commitPin(session: Session, capture: Omit<PinSetData, 'pinId'>): CommandResult {
-  const pinId = nextPinId(foldPins(session))
-  const body = clampBody(capture.body)
-  session.append('pin/set', {
-    pinId,
-    title: capture.title,
-    body,
-    sourceKind: capture.sourceKind,
-    sourceSeq: capture.sourceSeq,
-    sourceMessageId: capture.sourceMessageId,
-  })
-  const preview = body.length > 120 ? `${body.slice(0, 117)}…` : body
-  return {
-    kind: 'success',
-    text: `Pinned ${pinId} (${capture.sourceKind}: ${capture.title})\n${preview}`,
-  }
-}
-
-/**
  * `/pin` handler.
  * @param invocation - receiving agent and raw args.
  * @returns command result.
@@ -279,16 +313,31 @@ function executePin(invocation: CommandInvocation): CommandResult {
     if (messageId.length === 0) {
       return { kind: 'error', text: `Message id required.\n${USAGE}` }
     }
-    const existing = foldPins(session).find(pin => pin.sourceMessageId === messageId)
-    if (existing !== undefined) {
-      session.append('pin/remove', { pinId: existing.pinId })
-      return { kind: 'success', text: `Unpinned ${existing.pinId}` }
+    const existing = foldPins(session).filter(pin => pin.sourceMessageId === messageId)
+    if (existing.length > 0) {
+      for (const pin of existing) {
+        session.append('pin/remove', { pinId: pin.pinId })
+      }
+      const ids = existing.map(pin => pin.pinId).join(', ')
+      return { kind: 'success', text: `Unpinned ${ids}` }
     }
     const capture = captureByMessageId(session, messageId)
     if (!capture) {
       return { kind: 'error', text: `No assistant message with id "${messageId}" (or it has no text).` }
     }
     return commitPin(session, capture)
+  }
+
+  if (raw.startsWith('status ') || raw.startsWith('status\t')) {
+    const messageId = raw.slice('status'.length).trim()
+    if (messageId.length === 0) {
+      return { kind: 'error', text: `Message id required.\n${USAGE}` }
+    }
+    const existing = foldPins(session).find(pin => pin.sourceMessageId === messageId)
+    if (existing !== undefined) {
+      return { kind: 'success', text: `Pinned ${existing.pinId}` }
+    }
+    return { kind: 'success', text: 'Not pinned' }
   }
 
   if (raw.startsWith('text ') || raw.startsWith('text\t')) {
@@ -319,7 +368,8 @@ function executePins(invocation: CommandInvocation): CommandResult {
   const lines = pins.map(pin => {
     const preview = pin.body.length > 80 ? `${pin.body.slice(0, 77)}…` : pin.body
     const src = pin.sourceSeq === undefined ? pin.sourceKind : `${pin.sourceKind}@${pin.sourceSeq}`
-    return `- ${pin.pinId}  [${src}]  ${pin.title}\n  ${preview.replaceAll('\n', ' ')}`
+    const msg = pin.sourceMessageId === undefined ? '' : `  msg=${pin.sourceMessageId}`
+    return `- ${pin.pinId}  [${src}]  ${pin.title}${msg}\n  ${preview.replaceAll('\n', ' ')}`
   })
   return { kind: 'success', text: `Pins (${pins.length}):\n${lines.join('\n')}` }
 }
@@ -426,7 +476,7 @@ export function apply(ctx: Context): void {
   ctx.effect(() => ctx.commands.register({
     name: 'pin',
     description: 'pin a tool result, assistant reply, or free-form text',
-    input: { hint: '[last|tool|assistant|msg <id>|text <body>]' },
+    input: { hint: '[last|tool|assistant|msg <id>|status <id>|text <body>]' },
     recordInput: false,
     handler: executePin,
   }))

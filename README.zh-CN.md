@@ -24,7 +24,7 @@ dsh plugin --profile web add github:YOUR_USER/dsh-pin-recall
 
 | 控件 | 作用 |
 |---|---|
-| 空心星标（钉住后实心） | 钉住 / 取消钉住该条回复 |
+| 空心星标（钉住后实心） | 钉住 / 取消钉住该条回复（状态从会话同步） |
 | 左下拐角箭头 | 召回全部钉住内容并唤醒 agent（悬停标题：召回…） |
 
 ## 命令
@@ -34,6 +34,7 @@ dsh plugin --profile web add github:YOUR_USER/dsh-pin-recall
 | `/pin` · `/pin last` | 钉住最近一条工具结果或助手消息 |
 | `/pin tool` · `/pin assistant` | 钉住最近一条对应类型消息 |
 | `/pin msg <messageId>` | 按消息 id 切换钉住（Web 卡片用） |
+| `/pin status <messageId>` | 查询该助手消息是否已钉住 |
 | `/pin text …` | 钉住自由文本 |
 | `/pins` | 列出当前会话中的钉 |
 | `/recall` | 将全部钉排队注入，**并唤醒** agent |

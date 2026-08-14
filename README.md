@@ -24,7 +24,7 @@ On a **finished** assistant message, the bottom action row shows:
 
 | Control | Action |
 |---|---|
-| Outline star | Toggle pin / unpin for that reply (fills when pinned) |
+| Outline star | Toggle pin / unpin for that reply (fills when pinned; state hydrates from the session) |
 | Corner-down-left icon | Inject all pins and wake the agent (`title`: 召回…) |
 
 ## Commands
@@ -34,6 +34,7 @@ On a **finished** assistant message, the bottom action row shows:
 | `/pin` · `/pin last` | Pin newest tool result or assistant message |
 | `/pin tool` · `/pin assistant` | Pin newest of that kind |
 | `/pin msg <messageId>` | Toggle pin for one assistant message (Web card) |
+| `/pin status <messageId>` | Report whether that assistant message is pinned |
 | `/pin text …` | Pin free-form text |
 | `/pins` | List active pins |
 | `/recall` | Queue all pins **and wake** the agent |

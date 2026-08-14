@@ -48,6 +48,7 @@ export function apply(ctx: {
         order: number
         inject: (sessionId: string) => {
           togglePin: (messageId: string) => Promise<'pinned' | 'unpinned' | string>
+          checkPinned: (messageId: string) => Promise<boolean>
           recallAll: () => Promise<string | null>
         }
       },
@@ -66,6 +67,15 @@ export function apply(ctx: {
       id: 'pin-recall',
       order: 20,
       inject: (sessionId: string) => ({
+        checkPinned: async (messageId: string) => {
+          const result = await runCommand(
+            ctx.remote.commands.execute,
+            sessionId,
+            `/pin status ${messageId}`,
+          )
+          if (!result.ok) return false
+          return result.text.startsWith('Pinned ')
+        },
         togglePin: async (messageId: string) => {
           const result = await runCommand(
             ctx.remote.commands.execute,

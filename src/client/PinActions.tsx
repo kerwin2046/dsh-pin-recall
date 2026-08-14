@@ -15,6 +15,8 @@ import {
 
 export interface PinActionProps {
   messageId: string
+  /** Whether this message is already pinned (session truth on mount). */
+  checkPinned: (messageId: string) => Promise<boolean>
   /** Toggle pin for this message. Resolves to 'pinned' | 'unpinned' or an error string. */
   togglePin: (messageId: string) => Promise<'pinned' | 'unpinned' | string>
   /** Recall all pins and wake the agent. Resolves null on success, else error text. */
@@ -85,7 +87,12 @@ function RecallIcon(): ReactElement {
  * @param props - message identity and command verbs.
  * @returns IconActions-compatible controls.
  */
-export function PinActions({ messageId, togglePin, recallAll }: PinActionProps): ReactElement {
+export function PinActions({
+  messageId,
+  checkPinned,
+  togglePin,
+  recallAll,
+}: PinActionProps): ReactElement {
   const [pending, setPending] = useState(false)
   const [active, setActive] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -96,6 +103,17 @@ export function PinActions({ messageId, togglePin, recallAll }: PinActionProps):
       alive.current = false
     }
   }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    void checkPinned(messageId).then((pinned) => {
+      if (cancelled || !alive.current) return
+      setActive(pinned)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [messageId, checkPinned])
 
   const onToggle = useCallback(() => {
     setPending(true)
