@@ -1,0 +1,4 @@
+# Host half: slash commands that pin and recall session evidence.
+- insert:
+    - id: dsh-pin-recall
+      name: dsh-pin-recall

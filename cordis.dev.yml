@@ -1,0 +1,6 @@
+# Dev overlay: load the built host plugin without `dsh plugin add`.
+# Usage (from deepseek-harness):
+#   pnpm dsh web --patch /absolute/path/to/dsh-pin-recall/cordis.dev.yml
+- insert:
+    - id: dsh-pin-recall
+      name: '/home/chenyibwgmail.com/桌面/Projects/2026/dsh-pin-recall/lib/index.js'
