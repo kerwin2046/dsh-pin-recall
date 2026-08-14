@@ -22,8 +22,8 @@ On a **finished** assistant message, the bottom action row shows:
 
 | Control | Action |
 |---|---|
-| ★ star | Toggle pin / unpin for that reply |
-| **召回** | Inject all pins and wake the agent |
+| Outline star | Toggle pin / unpin for that reply (fills when pinned) |
+| Corner-down-left icon | Inject all pins and wake the agent (`title`: 召回…) |
 
 ## Commands
 
